@@ -1,0 +1,20 @@
+cff-version: 1.2.0
+message: "If you use this code, please cite the paper."
+title: "Support Vector Machines as Degenerate Fermi and Bose Systems: code"
+authors:
+  - family-names: Pinsky
+    given-names: Eugene
+    orcid: "https://orcid.org/0000-0002-3836-1851"
+    affiliation: "Boston University"
+license: MIT
+repository-code: "https://github.com/USERNAME/svm-fermi-bose"
+preferred-citation:
+  type: article
+  title: "Support Vector Machines as Degenerate Fermi and Bose Systems: Exclusion, Residual Entropy and Condensation in Margin Classifiers"
+  authors:
+    - family-names: Pinsky
+      given-names: Eugene
+      orcid: "https://orcid.org/0000-0002-3836-1851"
+  journal: "Entropy"
+  year: 2026
+  status: submitted

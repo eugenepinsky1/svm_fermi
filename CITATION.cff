@@ -7,7 +7,7 @@ authors:
     orcid: "https://orcid.org/0000-0002-3836-1851"
     affiliation: "Boston University"
 license: MIT
-repository-code: "https://github.com/USERNAME/svm-fermi-bose"
+repository-code: "https://github.com/eugenepinsky1/svm_fermi"
 preferred-citation:
   type: article
   title: "Support Vector Machines as Degenerate Fermi and Bose Systems: Exclusion, Residual Entropy and Condensation in Margin Classifiers"

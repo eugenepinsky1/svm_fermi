@@ -1,0 +1,425 @@
+"""Section 8.3: the SVM and switching networks.
+
+* Draws the eight interconnection networks of Pinsky and Yemini (Performance '84),
+  each with one admissible configuration of transmissions (fig_switches).
+* Verifies their partition functions Z = sum_i a_i rho^i by brute-force
+  enumeration of admissible configurations, and locates the zeros of Z in the
+  complex rho plane (all lie on the negative real axis: no transition at
+  positive load, the Lee-Yang statement for fermionic systems).
+* Erlang loss system as canonical Bose condensation (fig_erlang): fraction of
+  idle circuits (the condensate) against rho/N, and its collapse in the
+  Halfin-Whitt variable beta = (N - rho)/sqrt(rho).
+Writes results_switching.json.
+"""
+import json
+from math import comb, factorial, sqrt
+import numpy as np
+import matplotlib
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+from matplotlib.patches import Circle, FancyBboxPatch
+from scipy.stats import norm
+from scipy.special import eval_legendre, eval_laguerre
+
+ACT = "#f47230"     # active transmission
+NODE = "#257de0"    # processor / agent
+IDLE = "#9a9a9a"
+BLOCK = "#d0d0d0"
+
+plt.rcParams.update({"font.family": "serif", "mathtext.fontset": "dejavuserif",
+                     "font.size": 9, "axes.titlesize": 10})
+
+
+# ----------------------------------------------------------------- enumeration
+def disjoint_collections(cands):
+    """All collections of pairwise-disjoint candidate resources."""
+    out = [[]]
+
+    def rec(start, used, cur):
+        for k in range(start, len(cands)):
+            s = cands[k]
+            if used & s:
+                continue
+            cur.append(k)
+            out.append(list(cur))
+            rec(k + 1, used | s, cur)
+            cur.pop()
+    rec(0, frozenset(), [])
+    return out
+
+
+def sizes(colls, imax):
+    a = [0] * (imax + 1)
+    for c in colls:
+        a[len(c)] += 1
+    return a
+
+
+def tree_path(u, v):
+    pu = [u]
+    while pu[-1] > 1:
+        pu.append(pu[-1] // 2)
+    pv = [v]
+    while pv[-1] > 1:
+        pv.append(pv[-1] // 2)
+    s = set(pu)
+    lca = next(x for x in pv if x in s)
+    return frozenset(pu[:pu.index(lca) + 1] + pv[:pv.index(lca) + 1])
+
+
+def enumerate_all(n=8, m=4):
+    """Brute-force coefficients a_i for the eight networks."""
+    res = {}
+    # 1 non-blocking: n independent links
+    res["nonblocking"] = sizes(disjoint_collections([frozenset([k]) for k in range(n)]), n)
+    # 2 bus: every transmission uses the bus
+    res["bus"] = sizes(disjoint_collections([frozenset(["bus", k]) for k in range(n)]), n)
+    # 3 linear array, transmissions between neighbours
+    res["array"] = sizes(disjoint_collections([frozenset([k, k + 1]) for k in range(n - 1)]), n // 2)
+    # 4 circuit-switched array: path a..b occupies all nodes in between
+    c4 = [frozenset(range(a, b + 1)) for a in range(n) for b in range(a + 1, n)]
+    res["circuit_array"] = sizes(disjoint_collections(c4), n // 2)
+    # 5 ring: arc in either direction
+    c5 = []
+    for a in range(n):
+        for b in range(a + 1, n):
+            c5.append(frozenset(range(a, b + 1)))
+            c5.append(frozenset(list(range(b, n)) + list(range(0, a + 1))))
+    res["ring"] = sizes(disjoint_collections(c5), n // 2)
+    # 6 binary tree with n = 8 leaves (heap numbering, leaves 8..15), node-disjoint paths
+    c6 = [tree_path(u, v) for u in range(8, 16) for v in range(u + 1, 16)]
+    res["tree"] = sizes(disjoint_collections(c6), 4)
+    # 7 m x m crossbar, each crosspoint carries at most one transmission
+    c7 = [frozenset([(r, j) for j in range(c + 1)] + [(i, c) for i in range(r, m)])
+          for r in range(m) for c in range(m)]
+    res["crossbar"] = sizes(disjoint_collections(c7), m)
+    # 8 permutation network: any partial matching of inputs to outputs
+    c8 = [frozenset([("in", r), ("out", c)]) for r in range(m) for c in range(m)]
+    res["permutation"] = sizes(disjoint_collections(c8), m)
+    return res
+
+
+def closed_forms(n=8, m=4):
+    rng = range
+    # Z_{k+1} = Z_k + rho Z_{k-1} as coefficient lists
+    Z = [np.array([1.0]), np.array([1.0])]
+    for k in range(1, n):
+        a = np.zeros(max(len(Z[-1]), len(Z[-2]) + 1))
+        a[:len(Z[-1])] += Z[-1]
+        a[1:len(Z[-2]) + 1] += Z[-2]
+        Z.append(a)
+    return {
+        "nonblocking": [comb(n, i) for i in rng(n + 1)],
+        "bus": [1, n] + [0] * (n - 1),
+        "array": [int(x) for x in Z[n]],
+        "circuit_array": [comb(n, 2 * i) for i in rng(n // 2 + 1)],
+        "ring": [1] + [2 * comb(n, 2 * i) for i in rng(1, n // 2 + 1)],
+        "tree": [comb(8, 2 * i) for i in rng(5)],
+        "crossbar": [comb(m, i) ** 2 for i in rng(m + 1)],
+        "permutation": [comb(m, i) ** 2 * factorial(i) for i in rng(m + 1)],
+    }
+
+
+def zeros_report(N=24):
+    """Zeros of Z(rho) for larger systems: max |Im| and max Re."""
+    n, m = N, N // 2
+    Zarr = [np.array([1.0]), np.array([1.0])]
+    for k in range(1, n):
+        a = np.zeros(max(len(Zarr[-1]), len(Zarr[-2]) + 1))
+        a[:len(Zarr[-1])] += Zarr[-1]
+        a[1:len(Zarr[-2]) + 1] += Zarr[-2]
+        Zarr.append(a)
+    coeffs = {
+        "nonblocking": [comb(n, i) for i in range(n + 1)],
+        "bus": [1, n],
+        "array": list(Zarr[n]),
+        "circuit_array": [comb(n, 2 * i) for i in range(n // 2 + 1)],
+        "ring": [1] + [2 * comb(n, 2 * i) for i in range(1, n // 2 + 1)],
+        "crossbar": [comb(m, i) ** 2 for i in range(m + 1)],
+        "permutation": [comb(m, i) ** 2 * factorial(i) for i in range(m + 1)],
+    }
+    out = {"nonblocking": {"max_abs_imag_rel": 0.0, "max_real": -1.0,
+                           "note": "Z=(1+rho)^n: single zero rho=-1 of multiplicity n"}}
+    coeffs.pop("nonblocking")
+    for k, c in coeffs.items():
+        r = np.roots(np.array(c[::-1], dtype=float))
+        out[k] = {"max_abs_imag_rel": float(np.max(np.abs(r.imag) / np.maximum(1, np.abs(r)))),
+                  "max_real": float(np.max(r.real))}
+    return out
+
+
+def check_identities():
+    rho = 0.37
+    m = 7
+    cross = sum(comb(m, i) ** 2 * rho ** i for i in range(m + 1))
+    leg = (1 - rho) ** m * eval_legendre(m, (1 + rho) / (1 - rho))
+    perm = sum(comb(m, i) ** 2 * factorial(i) * rho ** i for i in range(m + 1))
+    lag = factorial(m) * rho ** m * eval_laguerre(m, -1 / rho)
+    n = 9
+    even = sum(comb(n, 2 * i) * rho ** i for i in range(n // 2 + 1))
+    evenc = 0.5 * ((1 + sqrt(rho)) ** n + (1 - sqrt(rho)) ** n)
+    return {"crossbar_legendre_relerr": abs(cross - leg) / cross,
+            "permutation_laguerre_relerr": abs(perm - lag) / perm,
+            "array_even_part_relerr": abs(even - evenc) / even}
+
+
+# ----------------------------------------------------------------- drawings
+def node(ax, x, y, active=False, blocked=False, r=0.17):
+    fc = NODE if not blocked else BLOCK
+    ax.add_patch(Circle((x, y), r, fc=fc, ec="k" if active else "none", lw=1.2, zorder=5))
+
+
+def panel_nonblocking(ax):
+    for k in range(5):
+        y = 4 - k
+        on = k in (0, 2, 3)
+        ax.plot([0, 3], [y, y], color=ACT if on else IDLE, lw=3 if on else 1.2, zorder=1)
+        node(ax, 0, y, on)
+        node(ax, 3, y, on)
+    ax.set_xlim(-0.8, 3.8)
+    ax.set_ylim(-0.8, 4.8)
+
+
+def panel_bus(ax):
+    n = 6
+    ax.plot([-0.3, n - 0.7], [0, 0], color="k", lw=2.5)
+    for k in range(n):
+        on = k in (1, 4)
+        ax.plot([k, k], [0, 1.2], color=ACT if on else IDLE, lw=3 if on else 1.2)
+        node(ax, k, 1.4, on)
+    ax.plot([1, 4], [0, 0], color=ACT, lw=4, zorder=3)
+    ax.text((n - 1) / 2, -0.55, "shared bus", ha="center", fontsize=8)
+    ax.set_xlim(-0.8, n - 0.2)
+    ax.set_ylim(-1.2, 2.4)
+
+
+def panel_array(ax):
+    n = 8
+    act = [(0, 1), (3, 4), (6, 7)]
+    for k in range(n - 1):
+        on = (k, k + 1) in act
+        ax.plot([k, k + 1], [0, 0], color=ACT if on else IDLE, lw=3.5 if on else 1.2, zorder=1)
+    for k in range(n):
+        node(ax, k, 0, any(k in e for e in act))
+    ax.set_xlim(-0.6, n - 0.4)
+    ax.set_ylim(-1.6, 1.6)
+
+
+def arc(ax, a, b, h, color=ACT, lw=2.5):
+    t = np.linspace(0, np.pi, 60)
+    ax.plot((a + b) / 2 + (b - a) / 2 * np.cos(t), h * np.sin(t), color=color, lw=lw)
+
+
+def panel_circuit_array(ax):
+    n = 8
+    for k in range(n - 1):
+        ax.plot([k, k + 1], [0, 0], color=IDLE, lw=1.2, zorder=1)
+    for a, b in [(0, 2), (4, 7)]:
+        ax.plot([a, b], [0, 0], color=ACT, lw=3.5, zorder=2)
+        arc(ax, a, b, 0.5 + 0.12 * (b - a))
+    for k in range(n):
+        node(ax, k, 0, k in (0, 2, 4, 7), blocked=k in (1, 5, 6))
+    ax.set_xlim(-0.6, n - 0.4)
+    ax.set_ylim(-1.2, 2.0)
+
+
+def panel_ring(ax):
+    n = 8
+    ang = np.pi / 2 - 2 * np.pi * np.arange(n) / n
+    xy = np.c_[np.cos(ang), np.sin(ang)] * 1.6
+    t = np.linspace(0, 2 * np.pi, 200)
+    ax.plot(1.6 * np.cos(t), 1.6 * np.sin(t), color=IDLE, lw=1.2, zorder=1)
+    for a, b in [(0, 2), (4, 7)]:
+        th = np.linspace(ang[a], ang[b], 50)
+        ax.plot(1.6 * np.cos(th), 1.6 * np.sin(th), color=ACT, lw=3.5, zorder=2)
+    for k in range(n):
+        node(ax, *xy[k], k in (0, 2, 4, 7), blocked=k in (1, 5, 6), r=0.2)
+    ax.set_xlim(-2.2, 2.2)
+    ax.set_ylim(-2.2, 2.2)
+
+
+def panel_tree(ax):
+    pos = {}
+    for lvl in range(4):
+        cnt = 2 ** lvl
+        for j in range(cnt):
+            idx = cnt + j
+            pos[idx] = ((j + 0.5) * 8 / cnt - 0.5, 3 - lvl)
+    used = tree_path(9, 10) | tree_path(12, 15)
+    for v in range(2, 16):
+        p = v // 2
+        on = (v in tree_path(9, 10) and p in tree_path(9, 10)) or (v in tree_path(12, 15) and p in tree_path(12, 15))
+        ax.plot([pos[v][0], pos[p][0]], [pos[v][1], pos[p][1]],
+                color=ACT if on else IDLE, lw=3 if on else 1.2, zorder=1)
+    for v in range(1, 8):
+        ax.add_patch(FancyBboxPatch((pos[v][0] - 0.18, pos[v][1] - 0.18), 0.36, 0.36,
+                                    boxstyle="round,pad=0.02", fc="white",
+                                    ec=ACT if v in used else "k", lw=1.0, zorder=4))
+    for v in range(8, 16):
+        node(ax, *pos[v], v in (9, 10, 12, 15), r=0.2)
+    ax.set_xlim(-1, 8)
+    ax.set_ylim(-0.6, 3.6)
+
+
+def crossbar(ax, conns, m=4):
+    for r in range(m):
+        ax.plot([0, m], [m - 1 - r, m - 1 - r], color=IDLE, lw=1.2)
+        node(ax, -0.5, m - 1 - r, any(c[0] == r for c in conns))
+    for c in range(m):
+        ax.plot([c + 0.5, c + 0.5], [-1, m - 0.5], color=IDLE, lw=1.2)
+        node(ax, c + 0.5, -1.4, any(k[1] == c for k in conns))
+        for r in range(m):
+            ax.plot(c + 0.5, m - 1 - r, "s", ms=3, color="k")
+    for r, c in conns:
+        y = m - 1 - r
+        ax.plot([-0.3, c + 0.5], [y, y], color=ACT, lw=3, zorder=3)
+        ax.plot([c + 0.5, c + 0.5], [y, -1.2], color=ACT, lw=3, zorder=3)
+    ax.text(-1.15, (m - 1) / 2, "inputs", rotation=90, ha="center", va="center", fontsize=8)
+    ax.text((m) / 2, -2.15, "outputs", ha="center", fontsize=8)
+    ax.set_xlim(-1.5, m + 0.3)
+    ax.set_ylim(-2.5, m)
+
+
+def fig_switches(path="../figures/fig_switches"):
+    fig, axes = plt.subplots(2, 4, figsize=(8.2, 4.3))
+    panels = [(panel_nonblocking, "(a) non-blocking network"),
+              (panel_bus, "(b) bus"),
+              (panel_array, "(c) linear array"),
+              (panel_circuit_array, "(d) circuit-switched array"),
+              (panel_ring, "(e) ring"),
+              (panel_tree, "(f) binary tree"),
+              (lambda ax: crossbar(ax, [(0, 3), (2, 1)]), "(g) crossbar"),
+              (lambda ax: crossbar(ax, [(0, 1), (2, 3)]), "(h) permutation network")]
+    for ax, (f, title) in zip(axes.ravel(), panels):
+        f(ax)
+        ax.set_aspect("equal")
+        ax.axis("off")
+        ax.set_title(title)
+    fig.tight_layout(w_pad=1.0, h_pad=1.5)
+    fig.savefig(path + ".pdf")
+    fig.savefig(path + ".png", dpi=200)
+    plt.close(fig)
+
+
+# ----------------------------------------------------------------- Erlang
+def erlang_B(N, rho):
+    b = 1.0
+    for k in range(1, N + 1):
+        b = rho * b / (k + rho * b)
+    return b
+
+
+def idle_fraction(N, rho):
+    """Mean number of idle circuits divided by N: (N - rho (1 - B)) / N."""
+    return (N - rho * (1 - erlang_B(N, rho))) / N
+
+
+def fig_erlang(path="../figures/fig_erlang"):
+    Ns = [100, 1000, 10000]
+    cols = ["#257de0", "#f47230", "#00b894"]
+    fig, axes = plt.subplots(1, 2, figsize=(9.2, 3.5))
+    x = np.linspace(0.6, 1.4, 161)
+    data = {}
+    for N, c in zip(Ns, cols):
+        y = [idle_fraction(N, xx * N) for xx in x]
+        axes[0].plot(x, y, color=c, lw=1.8, label=f"$N={N}$")
+        data[N] = {"x": x.tolist(), "idle": y}
+    axes[0].plot(x, np.maximum(0, 1 - x), "k--", lw=1.2, label=r"$N\to\infty$: $\max(0,1-\rho/N)$")
+    axes[0].axvline(1, color="0.5", ls=":", lw=1)
+    axes[0].set_xlabel(r"load per circuit $\rho/N$")
+    axes[0].set_ylabel("fraction of idle circuits (condensate)")
+    axes[0].set_title("(a) condensation of idle circuits")
+    axes[0].legend(frameon=False, fontsize=8)
+    beta = np.linspace(-3, 3, 121)
+    for N, c, mk in zip(Ns, cols, ["o", "s", "^"]):
+        bb = beta[::6]
+        vals = []
+        for b_ in bb:
+            # solve N = rho + b sqrt(rho) for rho
+            s = (-b_ + np.sqrt(b_ ** 2 + 4 * N)) / 2
+            r = s * s
+            vals.append(idle_fraction(N, r) * N / np.sqrt(r))
+        axes[1].plot(bb, vals, mk, color=c, ms=4, label=f"$N={N}$")
+    lim = beta + norm.pdf(beta) / norm.cdf(beta)
+    axes[1].plot(beta, lim, "k-", lw=1.4, label=r"$\beta+\varphi(\beta)/\Phi(\beta)$")
+    axes[1].set_xlabel(r"$\beta=(N-\rho)/\sqrt{\rho}$")
+    axes[1].set_ylabel(r"idle circuits$\,/\sqrt{\rho}$")
+    axes[1].set_title(r"(b) scaling window of width $\sqrt{N}$")
+    axes[1].legend(frameon=False, fontsize=8)
+    for ax in axes:
+        ax.grid(alpha=0.3)
+    fig.tight_layout()
+    fig.savefig(path + ".pdf")
+    fig.savefig(path + ".png", dpi=200)
+    plt.close(fig)
+    return data
+
+
+def saddle(N, rho):
+    """Pinsky (1992), eq. (3): s/(1-s) + rho s = N."""
+    return ((N + rho + 1) - np.sqrt((N + rho + 1) ** 2 - 4 * rho * N)) / (2 * rho)
+
+
+def large_limits(sizes=(50, 500, 5000), rho=0.5, c=1.0):
+    """Throughput per node of large networks: exact sums vs closed-form limits."""
+    from scipy.special import gammaln
+
+    def mean_i(logs):
+        logs = np.array(logs)
+        w = np.exp(logs - logs.max())
+        i = np.arange(len(logs))
+        return float((w * i).sum() / w.sum())
+
+    lc = lambda m, i: gammaln(m + 1) - gammaln(i + 1) - gammaln(m - i + 1)
+    lr = np.log(rho)
+    out = {"rho": rho, "c": c, "exact": {}, "limit": {}}
+    for m in sizes:
+        n = m
+        # linear array: matchings of a path, coefficients via log-recursion over i
+        la = [lc(n - i, i) + i * lr for i in range(n // 2 + 1)]   # a_i = C(n-i, i)
+        out["exact"][str(m)] = {
+            "nonblocking": mean_i([lc(n, i) + i * lr for i in range(n + 1)]) / n,
+            "bus": (n * rho / (1 + n * rho)) / n,
+            "array": mean_i(la) / n,
+            "circuit_array": mean_i([lc(n, 2 * i) + i * lr for i in range(n // 2 + 1)]) / n,
+            "crossbar": mean_i([2 * lc(m, i) + i * lr for i in range(m + 1)]) / m,
+            "permutation_fixed_rho": mean_i([2 * lc(m, i) + gammaln(i + 1) + i * lr for i in range(m + 1)]) / m,
+            "permutation_rho_c_over_m": mean_i([2 * lc(m, i) + gammaln(i + 1) + i * np.log(c / m) for i in range(m + 1)]) / m,
+            "erlang_busy_fraction_at_rho_over_N_0.8": 0.8 * (1 - erlang_B(m, 0.8 * m)),
+        }
+    q = sqrt(1 + 4 * rho)
+    out["limit"] = {
+        "nonblocking": rho / (1 + rho),
+        "bus": 0.0,
+        "array": 2 * rho / (q * (1 + q)),
+        "circuit_array": sqrt(rho) / (2 * (1 + sqrt(rho))),
+        "crossbar": sqrt(rho) / (1 + sqrt(rho)),
+        "permutation_rho_c_over_m": ((2 * c + 1) - sqrt(4 * c + 1)) / (2 * c),   # root of x = c(1-x)^2 in (0,1)
+        "erlang_busy_fraction_at_rho_over_N_0.8": 0.8,
+    }
+    return out
+
+
+if __name__ == "__main__":
+    enum = enumerate_all()
+    closed = closed_forms()
+    match = {k: enum[k][:len(closed[k])] == closed[k][:len(enum[k])] or
+             [x for x in enum[k] if x] == [x for x in closed[k] if x] for k in enum}
+    zr = zeros_report()
+    ident = check_identities()
+    fig_switches()
+    fig_erlang()
+    er = {}
+    for N in (100, 1000, 10000):
+        er[str(N)] = {"idle_at_0.8": idle_fraction(N, 0.8 * N),
+                      "idle_at_1.0": idle_fraction(N, 1.0 * N),
+                      "idle_at_1.2": idle_fraction(N, 1.2 * N),
+                      "sqrtN_idle_at_1.0": idle_fraction(N, N) * sqrt(N),
+                      "saddle_at_1.0": saddle(N, N)}
+    res = {"enumeration_n8_m4": enum, "closed_forms": closed, "match": match,
+           "zeros_n24": zr, "identities": ident, "erlang": er,
+           "halfin_whitt_limit_at_beta0": float(norm.pdf(0) / norm.cdf(0)),
+           "large_limits": large_limits()}
+    json.dump(res, open("results_switching.json", "w"), indent=2)
+    print(json.dumps({k: res[k] for k in ("match", "zeros_n24", "identities", "erlang",
+                                          "halfin_whitt_limit_at_beta0", "large_limits")}, indent=1))

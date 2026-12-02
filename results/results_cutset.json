@@ -1,0 +1,26 @@
+{
+  "n_points": [
+    40,
+    40
+  ],
+  "labels_per_cluster": {
+    "A": [
+      25,
+      15
+    ],
+    "B": [
+      12,
+      28
+    ]
+  },
+  "max_cross_kernel": 0.0,
+  "b_decomposed": 0.008833758933672973,
+  "b_full": 0.008833758933673452,
+  "charges_decomposed": [
+    0.5884583612211088,
+    -0.5884583612211053
+  ],
+  "max_alpha_difference": 1.1657341758564144e-15,
+  "bias_difference": 4.787836793695988e-16,
+  "n_support": 48
+}

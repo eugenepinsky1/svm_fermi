@@ -19,13 +19,17 @@ Run the scripts from the `code/` directory. They write PDF and PNG figures to `f
 | Script | Paper figures | What it does |
 |---|---|---|
 | `schematics.py` | Figs. 1–10 | Worked Examples 1–2 (hard and soft margin), whose data are reused in all schematic figures: Fermi function, Bose function and log-barrier, finite temperature, Fermi sea, SVM vs logistic regression, charges/dipole, three statistics (Fermi–Dirac, Maxwell–Boltzmann, Bose–Einstein), hard vs soft margin |
-| `experiments.py` | Figs. 19, 20, 22 | Synthetic 2D data: occupations vs. level energy; residual-entropy law and the identity dV/dT = S_tot; hard-margin condensation vs. Gardner's equation of state; soft-margin occupation fractions. Writes `results.json` |
-| `realdata.py` | Fig. 21 | Residual-entropy law on the Wisconsin diagnostic breast-cancer data (bundled with scikit-learn). Writes `results_real.json` |
+| `experiments.py` | Figs. 21, 22, 24 | Synthetic 2D data: occupations vs. level energy; residual-entropy law and the identity dV/dT = S_tot; hard-margin condensation vs. Gardner's equation of state; soft-margin occupation fractions. Writes `results.json` |
+| `realdata.py` | Fig. 23 | Residual-entropy law on the Wisconsin diagnostic breast-cancer data (bundled with scikit-learn). Writes `results_real.json` |
 | `bose_residual.py` | Section 6.3 | Bosonic residual-entropy law on Example 1: bosonic (barrier) SVM solved by Newton's method as T → 0, compared with C Σ S_B(α_hard/C). Writes `results_bose.json` |
 | `pauli_check.py` | Section 3.6 | Bias susceptibility (Pauli paramagnetism) on Example 2: T·|χ| → 0.375 from the free support vectors E and F |
 | `cluster_expansion.py` | Section 11.5 | Walk (cluster) expansion of the RBF-kernel hard-margin SVM on Example 2 for several kernel widths. Writes `results_cluster.json` |
+| `intercept_fugacity.py` | Section 7.2 | For fixed weights, the maximum-likelihood intercept of logistic regression equals the log-fugacity of ensemble averaging with loads exp(w·x_i) (breast-cancer data). Writes `results_intercept_fugacity.json` |
 | `criticality.py` | Section 8.2, Fig. 11 | Exact finite-size scaling of Cover's separability probability; total soft-margin occupation at the critical load α = 2 versus dC. Writes `results_criticality.json` |
-| `iris.py` | Section 9, Figs. 13–18, Listing 1 | Fisher's Iris data: flower schematic, histograms by species (seaborn), petal and sepal scatter plots; hard-margin (Bose) SVMs separating setosa from versicolor and virginica; soft-margin (Fermi) SVMs for versicolor vs virginica; fermionic and bosonic residual-entropy laws, including the maximum-entropy resolution of degenerate (tied) solutions; condensation as setosa is moved towards versicolor. Writes `results_iris.json` |
+| `feature_correlation.py` | Section 11.5 (Feature correlations) | Iris versicolor vs virginica: shared eigenvalues of X Xᵀ and Xᵀ X; the least-squares SVM / ridge solution as a series in powers of the feature covariance, eq. (37); angle between the class-mean difference and the fully corrected direction. Writes `results_feature_correlation.json` |
+| `cutset.py` | Section 11.5 (Decomposition by cut-sets), Fig. 25 | Two non-interacting clusters (RBF kernel exactly zero between them): the SVM dual solved cluster by cluster for fixed bias, with the bias fixed by the single neutrality condition, reproduces the full SVM to machine precision. Writes `results_cutset.json` |
+| `switching.py` | Section 8.3, Figs. 12–13, Table 12 | The eight interconnection networks of Pinsky & Yemini (1984): drawings, brute-force verification of every partition-function coefficient, zeros of Z on the negative real axis, large-network limits of the throughput; Erlang loss system as Bose condensation (idle-circuit fraction and its √N scaling window). Writes `results_switching.json` |
+| `iris.py` | Section 9, Figs. 15–20, Listing 1 | Fisher's Iris data: flower schematic, histograms by species (seaborn), petal and sepal scatter plots; hard-margin (Bose) SVMs separating setosa from versicolor and virginica; soft-margin (Fermi) SVMs for versicolor vs virginica; fermionic and bosonic residual-entropy laws, including the maximum-entropy resolution of degenerate (tied) solutions; condensation as setosa is moved towards versicolor. Writes `results_iris.json` |
 
 ```bash
 python experiments.py
@@ -33,8 +37,12 @@ python realdata.py
 python bose_residual.py
 python pauli_check.py
 python cluster_expansion.py
+python intercept_fugacity.py
 python criticality.py
+python switching.py
 python iris.py
+python feature_correlation.py
+python cutset.py
 python schematics.py
 ```
 

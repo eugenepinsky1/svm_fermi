@@ -1,0 +1,249 @@
+{
+  "enumeration_n8_m4": {
+    "nonblocking": [
+      1,
+      8,
+      28,
+      56,
+      70,
+      56,
+      28,
+      8,
+      1
+    ],
+    "bus": [
+      1,
+      8,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "array": [
+      1,
+      7,
+      15,
+      10,
+      1
+    ],
+    "circuit_array": [
+      1,
+      28,
+      70,
+      28,
+      1
+    ],
+    "ring": [
+      1,
+      56,
+      140,
+      56,
+      2
+    ],
+    "tree": [
+      1,
+      28,
+      70,
+      28,
+      1
+    ],
+    "crossbar": [
+      1,
+      16,
+      36,
+      16,
+      1
+    ],
+    "permutation": [
+      1,
+      16,
+      72,
+      96,
+      24
+    ]
+  },
+  "closed_forms": {
+    "nonblocking": [
+      1,
+      8,
+      28,
+      56,
+      70,
+      56,
+      28,
+      8,
+      1
+    ],
+    "bus": [
+      1,
+      8,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "array": [
+      1,
+      7,
+      15,
+      10,
+      1
+    ],
+    "circuit_array": [
+      1,
+      28,
+      70,
+      28,
+      1
+    ],
+    "ring": [
+      1,
+      56,
+      140,
+      56,
+      2
+    ],
+    "tree": [
+      1,
+      28,
+      70,
+      28,
+      1
+    ],
+    "crossbar": [
+      1,
+      16,
+      36,
+      16,
+      1
+    ],
+    "permutation": [
+      1,
+      16,
+      72,
+      96,
+      24
+    ]
+  },
+  "match": {
+    "nonblocking": true,
+    "bus": true,
+    "array": true,
+    "circuit_array": true,
+    "ring": true,
+    "tree": true,
+    "crossbar": true,
+    "permutation": true
+  },
+  "zeros_n24": {
+    "nonblocking": {
+      "max_abs_imag_rel": 0.0,
+      "max_real": -1.0,
+      "note": "Z=(1+rho)^n: single zero rho=-1 of multiplicity n"
+    },
+    "bus": {
+      "max_abs_imag_rel": 0.0,
+      "max_real": -0.041666666666666664
+    },
+    "array": {
+      "max_abs_imag_rel": 0.0,
+      "max_real": -0.2539897780015473
+    },
+    "circuit_array": {
+      "max_abs_imag_rel": 0.0,
+      "max_real": -0.004295945517812511
+    },
+    "ring": {
+      "max_abs_imag_rel": 0.0,
+      "max_real": -0.0019551602571025953
+    },
+    "crossbar": {
+      "max_abs_imag_rel": 0.0,
+      "max_real": -0.009305476418232515
+    },
+    "permutation": {
+      "max_abs_imag_rel": 0.0,
+      "max_real": -0.026954816498269533
+    }
+  },
+  "identities": {
+    "crossbar_legendre_relerr": 1.1863844319401363e-15,
+    "permutation_laguerre_relerr": 1.4905347989895566e-16,
+    "array_even_part_relerr": 3.948235417631362e-16
+  },
+  "erlang": {
+    "100": {
+      "idle_at_0.8": 0.2031936228836426,
+      "idle_at_1.0": 0.07570045271086101,
+      "idle_at_1.2": 0.03552398734613632,
+      "sqrtN_idle_at_1.0": 0.7570045271086101,
+      "saddle_at_1.0": 0.904875078027496
+    },
+    "1000": {
+      "idle_at_0.8": 0.2000000000008971,
+      "idle_at_1.0": 0.024811917646160395,
+      "idle_at_1.2": 0.004735064900579687,
+      "sqrtN_idle_at_1.0": 0.7846217287839061,
+      "saddle_at_1.0": 0.9688732707982631
+    },
+    "10000": {
+      "idle_at_0.8": 0.2,
+      "idle_at_1.0": 0.007936563248805577,
+      "idle_at_1.2": 0.0004970411511267229,
+      "sqrtN_idle_at_1.0": 0.7936563248805577,
+      "saddle_at_1.0": 0.9900498750007813
+    }
+  },
+  "halfin_whitt_limit_at_beta0": 0.7978845608028654,
+  "large_limits": {
+    "rho": 0.5,
+    "c": 1.0,
+    "exact": {
+      "50": {
+        "nonblocking": 0.3333333333333332,
+        "bus": 0.019230769230769232,
+        "array": 0.20888469604662402,
+        "circuit_array": 0.2071067811865474,
+        "crossbar": 0.41334675866363263,
+        "permutation_fixed_rho": 0.8231229807692165,
+        "permutation_rho_c_over_m": 0.38350385338409515,
+        "erlang_busy_fraction_at_rho_over_N_0.8": 0.7850474631122942
+      },
+      "500": {
+        "nonblocking": 0.3333333333333337,
+        "bus": 0.00199203187250996,
+        "array": 0.21108084846933056,
+        "circuit_array": 0.2071067811865471,
+        "crossbar": 0.41412768744787215,
+        "permutation_fixed_rho": 0.9391937343709833,
+        "permutation_rho_c_over_m": 0.3821188966285972,
+        "erlang_busy_fraction_at_rho_over_N_0.8": 0.7999998654497115
+      },
+      "5000": {
+        "nonblocking": 0.3333333333333337,
+        "bus": 0.00019992003198720512,
+        "array": 0.21130046371160305,
+        "circuit_array": 0.20710678118654777,
+        "crossbar": 0.4142049828453484,
+        "permutation_fixed_rho": 0.9802480678951828,
+        "permutation_rho_c_over_m": 0.38198129087949817,
+        "erlang_busy_fraction_at_rho_over_N_0.8": 0.8
+      }
+    },
+    "limit": {
+      "nonblocking": 0.3333333333333333,
+      "bus": 0.0,
+      "array": 0.21132486540518713,
+      "circuit_array": 0.20710678118654754,
+      "crossbar": 0.4142135623730951,
+      "permutation_rho_c_over_m": 0.3819660112501051,
+      "erlang_busy_fraction_at_rho_over_N_0.8": 0.8
+    }
+  }
+}

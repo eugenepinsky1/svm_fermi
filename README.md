@@ -19,12 +19,13 @@ Run the scripts from the `code/` directory. They write PDF and PNG figures to `f
 | Script | Paper figures | What it does |
 |---|---|---|
 | `schematics.py` | Figs. 1–10 | Worked Examples 1–2 (hard and soft margin), whose data are reused in all schematic figures: Fermi function, Bose function and log-barrier, finite temperature, Fermi sea, SVM vs logistic regression, charges/dipole, three statistics (Fermi–Dirac, Maxwell–Boltzmann, Bose–Einstein), hard vs soft margin |
-| `experiments.py` | Figs. 12, 13, 15 | Synthetic 2D data: occupations vs. level energy; residual-entropy law and the identity dV/dT = S_tot; hard-margin condensation vs. Gardner's equation of state; soft-margin occupation fractions. Writes `results.json` |
-| `realdata.py` | Fig. 14 | Residual-entropy law on the Wisconsin diagnostic breast-cancer data (bundled with scikit-learn). Writes `results_real.json` |
+| `experiments.py` | Figs. 19, 20, 22 | Synthetic 2D data: occupations vs. level energy; residual-entropy law and the identity dV/dT = S_tot; hard-margin condensation vs. Gardner's equation of state; soft-margin occupation fractions. Writes `results.json` |
+| `realdata.py` | Fig. 21 | Residual-entropy law on the Wisconsin diagnostic breast-cancer data (bundled with scikit-learn). Writes `results_real.json` |
 | `bose_residual.py` | Section 6.3 | Bosonic residual-entropy law on Example 1: bosonic (barrier) SVM solved by Newton's method as T → 0, compared with C Σ S_B(α_hard/C). Writes `results_bose.json` |
 | `pauli_check.py` | Section 3.6 | Bias susceptibility (Pauli paramagnetism) on Example 2: T·|χ| → 0.375 from the free support vectors E and F |
-| `cluster_expansion.py` | Section 10.5 | Walk (cluster) expansion of the RBF-kernel hard-margin SVM on Example 2 for several kernel widths. Writes `results_cluster.json` |
+| `cluster_expansion.py` | Section 11.5 | Walk (cluster) expansion of the RBF-kernel hard-margin SVM on Example 2 for several kernel widths. Writes `results_cluster.json` |
 | `criticality.py` | Section 8.2, Fig. 11 | Exact finite-size scaling of Cover's separability probability; total soft-margin occupation at the critical load α = 2 versus dC. Writes `results_criticality.json` |
+| `iris.py` | Section 9, Figs. 13–18, Listing 1 | Fisher's Iris data: flower schematic, histograms by species (seaborn), petal and sepal scatter plots; hard-margin (Bose) SVMs separating setosa from versicolor and virginica; soft-margin (Fermi) SVMs for versicolor vs virginica; fermionic and bosonic residual-entropy laws, including the maximum-entropy resolution of degenerate (tied) solutions; condensation as setosa is moved towards versicolor. Writes `results_iris.json` |
 
 ```bash
 python experiments.py
@@ -33,6 +34,7 @@ python bose_residual.py
 python pauli_check.py
 python cluster_expansion.py
 python criticality.py
+python iris.py
 python schematics.py
 ```
 
@@ -41,11 +43,16 @@ python schematics.py
 * Finite-temperature SVMs are solved by Newton's method with the exact Hessian, continued from high to low temperature.
 * The zero-temperature SVM is solved with LIBSVM (via scikit-learn). In `realdata.py` the solution is refined by solving the KKT system exactly on the active set; this lowers the primal–dual gap to about 1e-14, which is needed because the residual-entropy law is a statement about differences of order T in the optimal value.
 * The hard-margin SVM without bias is solved exactly as the minimum-norm point of the convex hull of {y_i x_i}, using non-negative least squares.
+* In `iris.py` duplicated flowers are merged (with sample weights) before calling LIBSVM, and where the optimal solution is not unique the maximum-entropy solution on the optimal face is computed explicitly (SLSQP); this is the solution selected by the T → 0 limit.
 * All random seeds are fixed.
 
 ## Data
 
 The Breast Cancer Wisconsin (Diagnostic) data set (Wolberg, Mangasarian, Street & Street, UCI Machine Learning Repository, https://doi.org/10.24432/C5DW2B) is loaded through `sklearn.datasets.load_breast_cancer`; no download is required.
+
+Fisher's Iris data (R.A. Fisher, *Ann. Eugen.* 7, 179–188, 1936, https://doi.org/10.1111/j.1469-1809.1936.tb02137.x; measurements by E. Anderson) are loaded through `sklearn.datasets.load_iris`. The features are kept in centimetres, unscaled, as in the paper.
+
+The photographs in Figure 12 of the paper are not part of this repository.
 
 ## License
 
@@ -62,7 +69,3 @@ results/    numerical outputs quoted in the paper (JSON)
 ## Citation
 
 If you use this code, please cite the paper (see `CITATION.cff`).
-
-## License
-
-MIT (see `LICENSE`).

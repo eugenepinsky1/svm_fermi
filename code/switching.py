@@ -318,7 +318,8 @@ def idle_fraction(N, rho):
 def fig_erlang(path="../figures/fig_erlang"):
     Ns = [100, 1000, 10000]
     cols = ["#257de0", "#f47230", "#00b894"]
-    fig, axes = plt.subplots(1, 2, figsize=(9.2, 3.5))
+    fig, axes2 = plt.subplots(2, 2, figsize=(9.2, 7.0))
+    axes = axes2[0]
     x = np.linspace(0.6, 1.4, 161)
     data = {}
     for N, c in zip(Ns, cols):
@@ -347,7 +348,34 @@ def fig_erlang(path="../figures/fig_erlang"):
     axes[1].set_ylabel(r"idle circuits$\,/\sqrt{\rho}$")
     axes[1].set_title(r"(b) scaling window of width $\sqrt{N}$")
     axes[1].legend(frameon=False, fontsize=8)
-    for ax in axes:
+    # (c), (d): the SVM counterpart -- Cover's separability transition (hard margin exists iff separable)
+    from scipy.stats import binom
+    ds = [10, 100, 1000]
+    al = np.linspace(1.0, 3.0, 401)
+    for d, c in zip(ds, cols):
+        n = np.maximum(np.round(al * d).astype(int), 1)
+        P = binom.cdf(d - 1, n - 1, 0.5)
+        axes2[1, 0].plot(n / d, P, color=c, lw=1.8, label=f"$d={d}$")
+        data["cover_%d" % d] = {"alpha": (n / d).tolist(), "p_sep": P.tolist()}
+    axes2[1, 0].plot([1, 2, 2, 3], [1, 1, 0, 0], "k--", lw=1.2, label=r"$d\to\infty$: step at $\alpha=2$")
+    axes2[1, 0].axvline(2, color="0.5", ls=":", lw=1)
+    axes2[1, 0].set_xlabel(r"load $\alpha=n/d$ (training points per dimension)")
+    axes2[1, 0].set_ylabel("probability that a hard-margin SVM exists")
+    axes2[1, 0].set_title("(c) the SVM: separability of random data")
+    axes2[1, 0].legend(frameon=False, fontsize=8)
+    zz = np.linspace(-3, 3, 121)
+    for d, c, mk in zip(ds, cols, ["o", "s", "^"]):
+        zb = zz[::6]
+        alpha_z = 2 - zb / np.sqrt(d / 2)
+        n = np.maximum(np.round(alpha_z * d).astype(int), 1)
+        P = binom.cdf(d - 1, n - 1, 0.5)
+        axes2[1, 1].plot((2 - n / d) * np.sqrt(d / 2), P, mk, color=c, ms=4, label=f"$d={d}$")
+    axes2[1, 1].plot(zz, norm.cdf(zz), "k-", lw=1.4, label=r"$\Phi((2-\alpha)\sqrt{d/2})$")
+    axes2[1, 1].set_xlabel(r"$(2-\alpha)\sqrt{d/2}$")
+    axes2[1, 1].set_ylabel("probability that a hard-margin SVM exists")
+    axes2[1, 1].set_title(r"(d) scaling window of width $1/\sqrt{d}$")
+    axes2[1, 1].legend(frameon=False, fontsize=8)
+    for ax in axes2.ravel():
         ax.grid(alpha=0.3)
     fig.tight_layout()
     fig.savefig(path + ".pdf")

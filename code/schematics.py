@@ -473,7 +473,10 @@ def _example_fig(with_D, fname):
     wv, bv = s.coef_[0], s.intercept_[0]
     al = np.zeros(len(ye)); al[s.support_] = np.abs(s.dual_coef_[0])
     xl, yl = (-1.0, 3.6), (-0.6, 4.6)
-    fig, ax = plt.subplots(figsize=(5.4, 4.1))
+    fig = plt.figure(figsize=(7.6, 3.3))
+    ax = fig.add_axes([0.06, 0.13, 0.36, 0.80])
+    axm = fig.add_axes([0.425, 0.13, 0.15, 0.80])
+    axm.axis("off")
     xs = np.linspace(*xl, 200)
     line = lambda c: (c - bv - wv[0] * xs) / wv[1]
     ax.fill_between(xs, line(-1), line(1), color="#f1f1f1", zorder=0, lw=0)
@@ -487,12 +490,14 @@ def _example_fig(with_D, fname):
     sv = al > 1e-6
     ax.scatter(Xe[sv, 0], Xe[sv, 1], s=125, facecolors="none", edgecolors=INK, linewidths=1.0, zorder=4,
                label="support vectors")
-    ax.legend(loc="upper left", bbox_to_anchor=(1.02, 0.5), frameon=False, fontsize=7.5)
+    hdl, lbl = ax.get_legend_handles_labels()
+    axm.legend(hdl, lbl, loc="center left", bbox_to_anchor=(0.0, 0.47), frameon=False, fontsize=7.5)
     frac = {0.25: "1/4", 0.5: "1/2", 2.5: "5/2", 1.0: "1", 2.0: "2"}
     place = {"A": (0.12, -0.3, "left"), "B": (-0.15, -0.06, "right"), "G": (0.13, -0.3, "left"),
              "D": (0.15, -0.06, "left"), "E": (0.15, -0.06, "left"), "F": (-0.15, -0.06, "right")}
     if not with_D:
         place["F"] = (0.15, -0.06, "left")
+        place["G"] = (0.15, 0.1, "left")
     for i, nm in enumerate(names):
         if not nm:
             continue
@@ -503,7 +508,7 @@ def _example_fig(with_D, fname):
     wtxt = r"$\mathbf{w}=(2,1),\ b=-4$" if not with_D else r"$\mathbf{w}=(1,\frac{1}{2}),\ b=-2$"
     gtxt = r"width $2/\|\mathbf{w}\|=2/\sqrt{5}$" if not with_D else r"width $2/\|\mathbf{w}\|=4/\sqrt{5}$"
     eqs = (r"boundary $2x_1+x_2=4$" + "\n" + (r"margins $2x_1+x_2=3,\ 5$" if not with_D else r"margins $2x_1+x_2=2,\ 6$"))
-    ax.text(1.04, 0.98, wtxt + "\n" + gtxt + "\n" + eqs + ("" if not with_D else "\n$C=1$"), transform=ax.transAxes,
+    axm.text(0.0, 0.98, wtxt + "\n" + gtxt + "\n" + eqs + ("" if not with_D else "\n$C=1$"), transform=axm.transAxes,
             ha="left", va="top", linespacing=1.5, fontsize=7.5, color=INK, bbox=dict(fc="white", ec=GRID, pad=2.5), zorder=8)
     ax.set_xlim(*xl); ax.set_ylim(*yl); ax.set_aspect("equal")
     ax.set_xlabel(r"$x_1$"); ax.set_ylabel(r"$x_2$")
@@ -511,6 +516,43 @@ def _example_fig(with_D, fname):
     ax.grid(color=GRID, lw=0.4)
     for s_ in ("top", "right"):
         ax.spines[s_].set_visible(False)
+    ax.set_title("(a) support vector machine", loc="left")
+    # (b) logistic regression on the same data, same C = 1 (the system at T = 1)
+    from sklearn.linear_model import LogisticRegression
+    lr = LogisticRegression(C=1.0, tol=1e-12, max_iter=10000).fit(Xe, ye)
+    fl = Xe @ lr.coef_[0] + lr.intercept_[0]
+    P = expit(fl)
+    ax2 = fig.add_axes([0.655, 0.13, 0.335, 0.80])
+    ff = np.linspace(-4.5, 5.0, 400)
+    ax2.plot(ff, expit(ff), color=INK, lw=1.4, zorder=1)
+    ax2.axhline(0.5, color=INK2, lw=0.7, ls="--", zorder=0)
+    ax2.axvline(0.0, color=INK2, lw=0.7, ls="--", zorder=0)
+    for yi, c in [(1, BLUE), (-1, RED)]:
+        m = ye == yi
+        ax2.scatter(fl[m], P[m], s=40, c=c, edgecolors="white", linewidths=0.6, zorder=3)
+    ax2.scatter(fl[sv], P[sv], s=125, facecolors="none", edgecolors=INK, linewidths=1.0, zorder=4)
+    for i, nm in enumerate(names):
+        if not nm:
+            continue
+        if ye[i] > 0:
+            off, ha, va = (-9, 4), "right", "bottom"
+        else:
+            off, ha, va = (9, -4), "left", "top"
+        ax2.annotate(nm, (fl[i], P[i]), xytext=off, textcoords="offset points", fontsize=7.5,
+                     color=INK, ha=ha, va=va, zorder=7)
+    wl, bl = lr.coef_[0], lr.intercept_[0]
+    axm.text(0.0, 0.02, (r"$P(y=+1\mid\mathbf{x})=\sigma(f_{\mathrm{LR}}(\mathbf{x}))$" + "\n"
+                          + fr"$\mathbf{{w}}_{{\mathrm{{LR}}}}=({wl[0]:.2f},\,{wl[1]:.2f})$"
+                          + "\n" + fr"$b_{{\mathrm{{LR}}}}={bl:.2f},\ C=1$"),
+             transform=axm.transAxes, ha="left", va="bottom", fontsize=7.5, linespacing=1.5, color=INK,
+             bbox=dict(fc="white", ec=GRID, pad=2.5), zorder=8)
+    ax2.set_xlim(-4.5, 5.0); ax2.set_ylim(-0.03, 1.03)
+    ax2.set_xlabel(r"score $f_{\mathrm{LR}}(\mathbf{x})=\mathbf{w}_{\mathrm{LR}}\cdot\mathbf{x}+b_{\mathrm{LR}}$")
+    ax2.set_ylabel(r"$P(y=+1\mid\mathbf{x})$")
+    ax2.grid(color=GRID, lw=0.4)
+    for s_ in ("top", "right"):
+        ax2.spines[s_].set_visible(False)
+    ax2.set_title("(b) logistic regression", loc="left")
     save(fig, fname)
     return wv, bv, al
 

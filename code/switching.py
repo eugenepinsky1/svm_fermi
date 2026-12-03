@@ -405,8 +405,8 @@ def large_limits(sizes=(50, 500, 5000), rho=0.5, c=1.0):
 def fig_erlang_model(path="../figures/fig_erlang_model", N=20, loads=(14.0, 26.0)):
     """(a) The Erlang loss system. (b) Its occupancy distribution P(n) = (rho^n/n!)/Z(N)."""
     from matplotlib.patches import Rectangle, FancyArrowPatch
-    fig = plt.figure(figsize=(7.2, 2.9))
-    ax = fig.add_axes([0.01, 0.04, 0.47, 0.88])
+    fig = plt.figure(figsize=(7.2, 6.0))
+    ax = fig.add_axes([0.01, 0.53, 0.47, 0.43])
     ax.set_xlim(0, 10)
     ax.set_ylim(0, 6.6)
     ax.axis("off")
@@ -418,7 +418,7 @@ def fig_erlang_model(path="../figures/fig_erlang_model", N=20, loads=(14.0, 26.0
     ax.add_patch(Rectangle((x0 - 0.3, y0 - 0.3), wbox + 0.6, nb * 0.62 + 0.4, fc="none", ec=IDLE, lw=1.0, ls="--"))
     for k in range(nb):
         yy = y0 + k * 0.62
-        ax.add_patch(Rectangle((x0, yy), wbox, hbox, fc=ACT if busy[k] else "white", ec="k", lw=0.8))
+        ax.add_patch(Rectangle((x0, yy), wbox, hbox, fc="#00a37a" if busy[k] else "white", ec="k", lw=0.8))
         ax.text(x0 + wbox / 2, yy + hbox / 2, "busy" if busy[k] else "idle", ha="center", va="center",
                 fontsize=7.5, color="white" if busy[k] else "k")
     ax.text(x0 + wbox / 2, y0 + nb * 0.62 + 0.25, f"$N$ circuits", ha="center", fontsize=8.5)
@@ -432,7 +432,7 @@ def fig_erlang_model(path="../figures/fig_erlang_model", N=20, loads=(14.0, 26.0
     ax.text(0.3, 1.15, "lost if all $N$\ncircuits are busy", fontsize=8, color=INK2, va="top")
     ax.text(0.3, 6.2, "offered load $\\rho=\\lambda/\\nu$", fontsize=8.5)
     # (b) occupancy distribution
-    ax2 = fig.add_axes([0.58, 0.16, 0.40, 0.74])
+    ax2 = fig.add_axes([0.58, 0.585, 0.40, 0.36])
     from math import lgamma, log, exp
     n = np.arange(N + 1)
     cols = ["#257de0", "#00b894"]
@@ -456,10 +456,185 @@ def fig_erlang_model(path="../figures/fig_erlang_model", N=20, loads=(14.0, 26.0
     ax2.annotate("$P(N)=B$", (N + 0.2, out[loads[1]]["B"]), xytext=(N - 6.5, out[loads[1]]["B"] * 0.93),
                  fontsize=8, arrowprops=dict(arrowstyle="-", color=INK2, lw=0.8))
     ax2.grid(alpha=0.3, axis="y")
+    # (c), (d): the hard-margin SVM as the gap closes (data of Example 1)
+    from sklearn.svm import SVC
+    PLUS, MINUS = "#257de0", "#f47230"
+    Xpos = np.array([(1, 3), (2, 1), (1, 4), (3, 2), (2, 3), (3, 0.5), (3, 3.5)], float)
+    Xneg = np.array([(1, 1), (1, 0), (0, 0), (0, 1.5), (-0.5, 2.5), (0, 1)], float)
+    u = np.array([2.0, 1.0]) / np.sqrt(5)
+    for k, (shift, lab) in enumerate([(0.0, "(c) wide margin"), (np.sqrt(5) / 5, "(d) the classes moved closer")]):
+        Xp = Xpos - shift * u
+        X = np.vstack([Xp, Xneg]); y = np.r_[np.ones(len(Xp)), -np.ones(len(Xneg))]
+        sv = SVC(kernel="linear", C=1e9, tol=1e-12).fit(X, y)
+        wv, bv = sv.coef_[0], sv.intercept_[0]
+        al = np.zeros(len(y)); al[sv.support_] = np.abs(sv.dual_coef_[0])
+        axc = fig.add_axes([0.03 + 0.5 * k, 0.06, 0.42, 0.40])
+        xl, yl = (-1.0, 3.6), (-0.6, 4.4)
+        xx = np.linspace(*xl, 100)
+        line = lambda c: (c - bv - wv[0] * xx) / wv[1]
+        axc.fill_between(xx, line(-1), line(1), color="#f1f1f1", lw=0, zorder=0)
+        axc.plot(xx, line(0), color="k", lw=1.3, zorder=1)
+        axc.plot(xx, line(1), color=PLUS, lw=0.9, ls="--", zorder=1)
+        axc.plot(xx, line(-1), color=MINUS, lw=0.9, ls="--", zorder=1)
+        axc.scatter(Xp[:, 0], Xp[:, 1], s=30, c=PLUS, edgecolors="white", lw=0.5, zorder=3)
+        axc.scatter(Xneg[:, 0], Xneg[:, 1], s=30, c=MINUS, edgecolors="white", lw=0.5, zorder=3)
+        sup = al > 1e-6
+        axc.scatter(X[sup, 0], X[sup, 1], s=95, facecolors="none", edgecolors="k", lw=0.9, zorder=4)
+        width, Ntot = 2 / np.linalg.norm(wv), al.sum()
+        axc.set_xlabel(f"width $={width:.2f}$,   total weight $\\sum_i\\alpha_i={Ntot:.1f}$", fontsize=8.5)
+        axc.set_xlim(*xl); axc.set_ylim(*yl); axc.set_aspect("equal")
+        axc.set_xticks([]); axc.set_yticks([])
+        for sp in axc.spines.values():
+            sp.set_color("#dddddd")
+        axc.set_title(lab, loc="left")
+        out["svm_shift_%d" % k] = {"width": float(width), "N": float(Ntot), "n_support": int(sup.sum())}
     fig.savefig(path + ".pdf", bbox_inches="tight")
     fig.savefig(path + ".png", dpi=200, bbox_inches="tight")
     plt.close(fig)
     return out
+
+
+# ----------------------------------------------------------------- switch / SVM pairs (Figure 12)
+def fig_switch_svm(path="../figures/fig_switch_svm", T=0.3):
+    """Four small switches, each next to the SVM it corresponds to."""
+    from matplotlib.patches import Rectangle
+    GRN = "#00a37a"                       # busy link / active connection
+    PLUS, MINUS = "#257de0", "#f47230"    # class +1, class -1 (as in the rest of the paper)
+    fig = plt.figure(figsize=(7.4, 5.3))
+    W, H = 0.215, 0.36
+    xs = [0.01, 0.255, 0.515, 0.76]
+    ys = [0.555, 0.06]
+    axs = [fig.add_axes([x, y, W, H]) for y in ys for x in xs]
+    occ = lambda m: 1.0 / (np.exp((m - 1.0) / T) + 1.0)
+
+    def svm_frame(ax, xl, yl, lines=True, w=(1.0, 0.0), b=0.0):
+        ax.set_xlim(*xl); ax.set_ylim(*yl); ax.set_aspect("equal")
+        ax.set_xticks([]); ax.set_yticks([])
+        for sp in ax.spines.values():
+            sp.set_color("#dddddd")
+        if lines:
+            t = np.linspace(-10, 10, 2)
+            if abs(w[1]) < 1e-12:
+                for c, st, lw in [(0, "-", 1.3), (1, "--", 0.9), (-1, "--", 0.9)]:
+                    ax.plot([(c - b) / w[0]] * 2, yl, color="k", ls=st, lw=lw, zorder=1)
+                ax.axvspan(-1, 1, color="#f1f1f1", zorder=0)
+            else:
+                xx = np.linspace(*xl, 50)
+                for c, st, lw in [(0, "-", 1.3), (1, "--", 0.9), (-1, "--", 0.9)]:
+                    ax.plot(xx, (c - b - w[0] * xx) / w[1], color="k", ls=st, lw=lw, zorder=1)
+                ax.fill_between(xx, (-1 - b - w[0] * xx) / w[1], (1 - b - w[0] * xx) / w[1],
+                                color="#f1f1f1", zorder=0)
+
+    def sw_frame(ax, xl, yl):
+        ax.set_xlim(*xl); ax.set_ylim(*yl); ax.set_aspect("equal"); ax.axis("off")
+
+    def proc(ax, x, y, c=NODE, r=0.2, ec="none"):
+        ax.add_patch(Circle((x, y), r, fc=c, ec=ec, lw=1.0, zorder=5))
+
+    # ---------------- (a) single link
+    ax = axs[0]; sw_frame(ax, (-0.8, 3.8), (-2.2, 2.2))
+    rho = 3.0
+    ax.plot([0, 3], [0, 0], color=GRN, lw=5, alpha=rho / (1 + rho), solid_capstyle="butt")
+    proc(ax, 0, 0); proc(ax, 3, 0)
+    ax.text(1.5, 0.45, r"load $\rho=3$", ha="center", fontsize=8)
+    ax.text(1.5, -0.75, r"busy with probability" + "\n" + r"$\rho/(1+\rho)=0.75$", ha="center", va="top", fontsize=8)
+    ax.set_title("(a) one link", loc="left")
+    # ---------------- (b) one training point
+    ax = axs[1]; svm_frame(ax, (-1.6, 2.0), (-1.7, 1.9))
+    m1 = 1 - T * np.log(rho)
+    ax.scatter([m1], [0.2], s=60, c=PLUS, edgecolors="k", linewidths=0.8, zorder=4)
+    ax.annotate("", xy=(m1, -0.5), xytext=(0, -0.5), arrowprops=dict(arrowstyle="<->", lw=0.9))
+    ax.text(m1 / 2, -0.7, rf"$\varepsilon=m={m1:.2f}$", ha="center", va="top", fontsize=7.5, bbox=dict(fc="white", ec="none", pad=0.1, alpha=0.9), zorder=6)
+    ax.text(m1 + 0.12, 0.45, rf"$n=\alpha/C=0.75$", fontsize=7.5)
+    ax.text(1.03, 1.65, r"$\mu=1$", fontsize=7.5, color=INK2)
+    ax.set_title("(b) one training point", loc="left")
+    # ---------------- (c) non-blocking network
+    ms = np.array([0.4, 0.8, 1.0, 1.3, 2.0])
+    ps = occ(ms)
+    ax = axs[2]; sw_frame(ax, (-0.8, 3.8), (-0.8, 4.6))
+    for k, pk in enumerate(ps):
+        yk = 4 - k
+        ax.plot([0, 3], [yk, yk], color=GRN, lw=5, alpha=max(pk, 0.04), solid_capstyle="butt")
+        ax.plot([0, 3], [yk, yk], color=IDLE, lw=0.6, zorder=0)
+        proc(ax, 0, yk, r=0.17); proc(ax, 3, yk, r=0.17)
+        ax.text(1.5, yk + 0.18, f"{pk:.2f}", ha="center", va="bottom", fontsize=7.5)
+    ax.set_title("(c) independent links", loc="left")
+    # ---------------- (d) points at fixed weights
+    ax = axs[3]; svm_frame(ax, (-1.4, 2.4), (-0.8, 4.6))
+    for k, (mk, pk) in enumerate(zip(ms, ps)):
+        yk = 4 - k
+        ax.scatter([mk], [yk], s=55, c=PLUS, alpha=0.25 + 0.75 * pk, edgecolors="k", linewidths=0.6, zorder=4)
+        ax.text(mk + 0.17, yk, f"{pk:.2f}", va="center", fontsize=7.5)
+    ax.set_title("(d) points at fixed weights", loc="left")
+    # ---------------- (e) 2 x 2 crossbar
+    ax = axs[4]; sw_frame(ax, (-1.6, 2.6), (-2.3, 2.3))
+    m = 2
+    for r in range(m):
+        ax.plot([0, m], [m - 1 - r, m - 1 - r], color=IDLE, lw=1.0)
+        proc(ax, -0.45, m - 1 - r, c=PLUS)
+    for c in range(m):
+        ax.plot([c + 0.5, c + 0.5], [-1, m - 0.5], color=IDLE, lw=1.0)
+        proc(ax, c + 0.5, -1.4, c=MINUS)
+        for r in range(m):
+            ax.plot(c + 0.5, m - 1 - r, "s", ms=3, color="k")
+    r0, c0 = 0, 1
+    ax.plot([-0.25, c0 + 0.5], [m - 1 - r0] * 2, color=GRN, lw=3, zorder=3)
+    ax.plot([c0 + 0.5] * 2, [m - 1 - r0, -1.2], color=GRN, lw=3, zorder=3)
+    ax.text(-1.05, 0.5, "inputs\n(class $+1$)", rotation=90, ha="center", va="center", fontsize=7.5)
+    ax.text(1.0, -2.05, "outputs (class $-1$)", ha="center", fontsize=7.5)
+    ax.set_title("(e) $2\\times2$ crossbar", loc="left")
+    # ---------------- (f) four-point SVM
+    ax = axs[5]
+    Xp = np.array([[2, 2], [3, 3]]); Xn = np.array([[0, 0], [1, 1]])
+    svm_frame(ax, (-0.7, 3.7), (-0.7, 3.7), w=(1.0, 1.0), b=-3.0)
+    ax.plot([1, 2], [1, 2], color=GRN, lw=3, zorder=2)
+    ax.scatter(Xp[:, 0], Xp[:, 1], s=55, c=PLUS, edgecolors="white", zorder=4)
+    ax.scatter(Xn[:, 0], Xn[:, 1], s=55, c=MINUS, edgecolors="white", zorder=4)
+    for (x, y) in [(1, 1), (2, 2)]:
+        ax.scatter([x], [y], s=150, facecolors="none", edgecolors="k", lw=0.9, zorder=5)
+    ax.text(2.25, 1.75, r"$\alpha=1$", fontsize=7.5, bbox=dict(fc="white", ec="none", pad=0.1, alpha=0.9), zorder=6)
+    ax.text(1.25, 0.6, r"$\alpha=1$", fontsize=7.5, bbox=dict(fc="white", ec="none", pad=0.1, alpha=0.9), zorder=6)
+    ax.text(3.6, -0.3, r"$\sum_i\alpha_iy_i=0$", ha="right", fontsize=7.5, bbox=dict(fc="white", ec="none", pad=0.1, alpha=0.9), zorder=6)
+    ax.set_title("(f) four-point SVM", loc="left")
+    # ---------------- (g) bus
+    ax = axs[6]; sw_frame(ax, (-0.8, 3.8), (-2.0, 2.6))
+    ax.plot([-0.4, 3.4], [0, 0], color="k", lw=2.5)
+    for k in range(4):
+        on = k in (0, 2)
+        ax.plot([k, k], [0, 1.2], color=GRN if on else IDLE, lw=3 if on else 1.0)
+        proc(ax, k, 1.4)
+    ax.plot([0, 2], [0, 0], color=GRN, lw=4, zorder=3)
+    ax.text(1.5, -0.45, "one shared bus:\nat most one call", ha="center", va="top", fontsize=7.5)
+    ax.set_title("(g) bus", loc="left")
+    # ---------------- (h) coincident points share a budget
+    ax = axs[7]; svm_frame(ax, (-2.4, 2.4), (-0.9, 3.0))
+    jit = [(-0.07, 0.07), (0.07, 0.07), (0.0, -0.07)]
+    for dx, dy in jit:
+        ax.scatter([1 + dx], [1.2 + dy], s=40, c=PLUS, edgecolors="white", lw=0.5, zorder=4)
+    ax.scatter([1], [1.2], s=230, facecolors="none", edgecolors="k", lw=0.9, zorder=5)
+    ax.scatter([2.0, 1.8], [0.2, 2.3], s=45, c=PLUS, edgecolors="white", zorder=4)
+    ax.scatter([-1], [1.2], s=45, c=MINUS, edgecolors="white", zorder=4)
+    ax.scatter([-1], [1.2], s=150, facecolors="none", edgecolors="k", lw=0.9, zorder=5)
+    ax.scatter([-1.9, -1.7], [0.1, 2.5], s=45, c=MINUS, edgecolors="white", zorder=4)
+    ax.text(1.25, 1.55, r"$\times3$", fontsize=7.5)
+    ax.text(0.0, -0.6, r"$\alpha_1+\alpha_2+\alpha_3=1/2$", ha="center", fontsize=7.5, bbox=dict(fc="white", ec="none", pad=0.1, alpha=0.9), zorder=6)
+    ax.set_title("(h) coincident points", loc="left")
+    fig.savefig(path + ".pdf", bbox_inches="tight")
+    fig.savefig(path + ".png", dpi=200, bbox_inches="tight")
+    plt.close(fig)
+    # checks: the four-point SVM and the coincident-point SVM
+    from sklearn.svm import SVC
+    X4 = np.vstack([Xp, Xn]); y4 = np.array([1, 1, -1, -1.0])
+    s4 = SVC(kernel="linear", C=1e6, tol=1e-12).fit(X4, y4)
+    Xh = np.array([[1, 1.2]] * 3 + [[2.0, 0.2], [1.8, 2.3], [-1, 1.2], [-1.9, 0.1], [-1.7, 2.5]])
+    yh = np.array([1, 1, 1, 1, 1, -1, -1, -1.0])
+    sh = SVC(kernel="linear", C=1e6, tol=1e-12).fit(Xh, yh)
+    ah = np.zeros(len(yh)); ah[sh.support_] = np.abs(sh.dual_coef_[0])
+    return {"single_point_margin": float(m1), "levels_m": ms.tolist(), "occupations": ps.tolist(),
+            "four_point_w": s4.coef_[0].tolist(), "four_point_b": float(s4.intercept_[0]),
+            "four_point_alpha": np.abs(s4.dual_coef_[0]).tolist(),
+            "coincident_w": sh.coef_[0].tolist(), "coincident_b": float(sh.intercept_[0]),
+            "coincident_group_alpha_sum": float(ah[:3].sum()), "coincident_minus_alpha": float(ah[5])}
 
 
 if __name__ == "__main__":
@@ -482,6 +657,7 @@ if __name__ == "__main__":
            "zeros_n24": zr, "identities": ident, "erlang": er,
            "halfin_whitt_limit_at_beta0": float(norm.pdf(0) / norm.cdf(0)),
            "large_limits": large_limits(),
+           "switch_svm_pairs": fig_switch_svm(),
            "erlang_model_N20": {str(k): v for k, v in fig_erlang_model().items()}}
     json.dump(res, open("results_switching.json", "w"), indent=2)
     print(json.dumps({k: res[k] for k in ("match", "zeros_n24", "identities", "erlang",

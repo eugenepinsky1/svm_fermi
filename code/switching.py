@@ -665,6 +665,19 @@ def fig_switch_svm(path="../figures/fig_switch_svm", T=0.3):
             "coincident_group_alpha_sum": float(ah[:3].sum()), "coincident_minus_alpha": float(ah[5])}
 
 
+def tree_kernel_check(depth=3):
+    """Ancestor kernel on the leaves of a binary tree: K(i,j) = number of common ancestors."""
+    L = 2 ** depth
+    leaves = range(L, 2 * L)
+    anc = lambda v: {v >> k for k in range(depth + 1)}
+    K = np.array([[len(anc(u) & anc(v)) for v in leaves] for u in leaves], float)
+    D = np.array([[len(tree_path(u, v)) - 1 for v in leaves] for u in leaves], float)
+    min_eig = float(np.linalg.eigvalsh(K).min())
+    exp_min = {str(t): float(np.linalg.eigvalsh(np.exp(-t * D)).min()) for t in (0.1, 0.5, 1.0, 3.0)}
+    return {"K_row0": K[0].tolist(), "identity_K_eq_4_minus_d_over_2": bool(np.allclose(K, depth + 1 - D / 2)),
+            "min_eig_K": min_eig, "min_eig_exp_minus_t_d": exp_min}
+
+
 if __name__ == "__main__":
     enum = enumerate_all()
     closed = closed_forms()
@@ -686,6 +699,7 @@ if __name__ == "__main__":
            "halfin_whitt_limit_at_beta0": float(norm.pdf(0) / norm.cdf(0)),
            "large_limits": large_limits(),
            "switch_svm_pairs": fig_switch_svm(),
+           "tree_kernel": tree_kernel_check(),
            "erlang_model_N20": {str(k): v for k, v in fig_erlang_model().items()}}
     json.dump(res, open("results_switching.json", "w"), indent=2)
     print(json.dumps({k: res[k] for k in ("match", "zeros_n24", "identities", "erlang",

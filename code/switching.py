@@ -24,6 +24,7 @@ from scipy.special import eval_legendre, eval_laguerre
 ACT = "#f47230"     # active transmission
 NODE = "#257de0"    # processor / agent
 IDLE = "#9a9a9a"
+INK2 = "#6b6b6b"
 BLOCK = "#d0d0d0"
 
 plt.rcParams.update({"font.family": "serif", "mathtext.fontset": "dejavuserif",
@@ -400,6 +401,67 @@ def large_limits(sizes=(50, 500, 5000), rho=0.5, c=1.0):
     return out
 
 
+# ----------------------------------------------------------------- Erlang model figure
+def fig_erlang_model(path="../figures/fig_erlang_model", N=20, loads=(14.0, 26.0)):
+    """(a) The Erlang loss system. (b) Its occupancy distribution P(n) = (rho^n/n!)/Z(N)."""
+    from matplotlib.patches import Rectangle, FancyArrowPatch
+    fig = plt.figure(figsize=(7.2, 2.9))
+    ax = fig.add_axes([0.01, 0.04, 0.47, 0.88])
+    ax.set_xlim(0, 10)
+    ax.set_ylim(0, 6.6)
+    ax.axis("off")
+    ax.set_title("(a) the Erlang loss system", loc="left")
+    # switch with N = 8 circuits drawn
+    nb = 8
+    busy = [1, 1, 0, 1, 1, 0, 1, 1]
+    x0, y0, wbox, hbox = 4.0, 0.8, 2.2, 0.55
+    ax.add_patch(Rectangle((x0 - 0.3, y0 - 0.3), wbox + 0.6, nb * 0.62 + 0.4, fc="none", ec=IDLE, lw=1.0, ls="--"))
+    for k in range(nb):
+        yy = y0 + k * 0.62
+        ax.add_patch(Rectangle((x0, yy), wbox, hbox, fc=ACT if busy[k] else "white", ec="k", lw=0.8))
+        ax.text(x0 + wbox / 2, yy + hbox / 2, "busy" if busy[k] else "idle", ha="center", va="center",
+                fontsize=7.5, color="white" if busy[k] else "k")
+    ax.text(x0 + wbox / 2, y0 + nb * 0.62 + 0.25, f"$N$ circuits", ha="center", fontsize=8.5)
+    arr = dict(arrowstyle="-|>", mutation_scale=11, lw=1.2, color="k")
+    ax.add_patch(FancyArrowPatch((0.3, 3.3), (x0 - 0.35, 3.3), **arr))
+    ax.text(0.3, 3.55, "calls arrive\n(Poisson, rate $\\lambda$)", fontsize=8, va="bottom")
+    ax.add_patch(FancyArrowPatch((x0 + wbox + 0.35, 3.3), (9.7, 3.3), **arr))
+    ax.text(x0 + wbox + 0.45, 3.55, "calls end\n(mean holding\ntime $1/\\nu$)", fontsize=8, va="bottom")
+    ax.add_patch(FancyArrowPatch((2.0, 3.3), (2.0, 1.3), arrowstyle="-|>", mutation_scale=11, lw=1.2,
+                                 color=INK2, connectionstyle="arc3,rad=0"))
+    ax.text(0.3, 1.15, "lost if all $N$\ncircuits are busy", fontsize=8, color=INK2, va="top")
+    ax.text(0.3, 6.2, "offered load $\\rho=\\lambda/\\nu$", fontsize=8.5)
+    # (b) occupancy distribution
+    ax2 = fig.add_axes([0.58, 0.16, 0.40, 0.74])
+    from math import lgamma, log, exp
+    n = np.arange(N + 1)
+    cols = ["#257de0", "#00b894"]
+    w = 0.42
+    out = {}
+    for j, (rho, c) in enumerate(zip(loads, cols)):
+        logp = n * log(rho) - np.array([lgamma(k + 1) for k in n])
+        p = np.exp(logp - logp.max())
+        p /= p.sum()
+        B = p[-1]
+        ax2.bar(n + (j - 0.5) * w, p, width=w, color=c, alpha=0.85,
+                label=fr"$\rho={rho:.0f}$: blocking $B={B:.3f}$")
+        out[rho] = {"B": float(B), "mean_busy": float((n * p).sum())}
+    ax2.axvline(N + 0.5, color=INK2 if "INK2" in globals() else "0.4", ls=":", lw=1)
+    ax2.set_xlabel(f"number of busy circuits $n$ (of $N={N}$)")
+    ax2.set_ylabel("$P(n)=\\rho^n/n!\\,/\\,Z(N)$")
+    ax2.set_title("(b) occupancy distribution", loc="left")
+    ax2.legend(frameon=False, fontsize=7.5, loc="upper left")
+    ax2.set_xlim(-0.8, N + 1.2)
+    ax2.set_xticks(range(0, N + 1, 5))
+    ax2.annotate("$P(N)=B$", (N + 0.2, out[loads[1]]["B"]), xytext=(N - 6.5, out[loads[1]]["B"] * 0.93),
+                 fontsize=8, arrowprops=dict(arrowstyle="-", color=INK2, lw=0.8))
+    ax2.grid(alpha=0.3, axis="y")
+    fig.savefig(path + ".pdf", bbox_inches="tight")
+    fig.savefig(path + ".png", dpi=200, bbox_inches="tight")
+    plt.close(fig)
+    return out
+
+
 if __name__ == "__main__":
     enum = enumerate_all()
     closed = closed_forms()
@@ -419,7 +481,9 @@ if __name__ == "__main__":
     res = {"enumeration_n8_m4": enum, "closed_forms": closed, "match": match,
            "zeros_n24": zr, "identities": ident, "erlang": er,
            "halfin_whitt_limit_at_beta0": float(norm.pdf(0) / norm.cdf(0)),
-           "large_limits": large_limits()}
+           "large_limits": large_limits(),
+           "erlang_model_N20": {str(k): v for k, v in fig_erlang_model().items()}}
     json.dump(res, open("results_switching.json", "w"), indent=2)
     print(json.dumps({k: res[k] for k in ("match", "zeros_n24", "identities", "erlang",
                                           "halfin_whitt_limit_at_beta0", "large_limits")}, indent=1))
+

@@ -678,6 +678,102 @@ def tree_kernel_check(depth=3):
             "min_eig_K": min_eig, "min_eig_exp_minus_t_d": exp_min}
 
 
+def fig_tree_kernel(path="../figures/fig_tree_kernel", depth=3, C=1.0):
+    """(a) binary tree with shared ancestors, (b) ancestor kernel matrix, (c) SVM node weights."""
+    from sklearn.svm import SVC
+    PLUS, MINUS, GRN = "#257de0", "#f47230", "#00a37a"
+    L = 2 ** depth
+    leaves = list(range(L, 2 * L))
+    anc = lambda v: {v >> k for k in range(depth + 1)}
+    K = np.array([[len(anc(u) & anc(v)) for v in leaves] for u in leaves], float)
+    y = np.array([1, 1, 1, -1, -1, -1, -1, 1], float)
+    sv = SVC(kernel="precomputed", C=C, tol=1e-12).fit(K, y)
+    a = np.zeros(L); a[sv.support_] = np.abs(sv.dual_coef_[0])
+    q = a * y
+    b = float(sv.intercept_[0])
+    wnode = {v: float(sum(q[i] for i, l in enumerate(leaves) if v in anc(l))) for v in range(1, 2 * L)}
+    f = K @ q + b
+    pos = {}
+    for lvl in range(depth + 1):
+        cnt = 2 ** lvl
+        for j in range(cnt):
+            pos[cnt + j] = ((j + 0.5) * L / cnt - 0.5, 1.1 * (depth - lvl))
+    fig = plt.figure(figsize=(8.4, 3.0))
+    axA = fig.add_axes([0.0, 0.04, 0.37, 0.86])
+    axB = fig.add_axes([0.405, 0.10, 0.21, 0.76])
+    axC = fig.add_axes([0.635, 0.04, 0.37, 0.86])
+
+    def draw_tree(ax, hl=None):
+        for v in range(2, 2 * L):
+            pv = v // 2
+            on = hl is not None and any(v in h and pv in h for h in hl)
+            col = hl[[v in h and pv in h for h in hl].index(True)].col if on else IDLE
+            ax.plot([pos[v][0], pos[pv][0]], [pos[v][1], pos[pv][1]], color=IDLE, lw=1.0, zorder=1)
+        ax.set_xlim(-0.8, L - 0.2); ax.set_ylim(-0.75, 1.1 * depth + 1.0); ax.set_aspect("equal"); ax.axis("off")
+
+    # (a) shared ancestors
+    ax = axA
+    draw_tree(ax)
+    pairs = [((8, 9), GRN, "siblings: $K=3$"), ((9, 13), "#9b59b6", "opposite halves: $K=1$")]
+    for (u, v), col, lab in pairs:
+        shared = anc(u) & anc(v)
+        for path_leaf in (u, v):
+            nodes = sorted(anc(path_leaf))
+            for x in nodes[1:]:
+                px = x // 2
+                if px in shared and x in shared:
+                    ax.plot([pos[x][0], pos[px][0]], [pos[x][1], pos[px][1]], color=col, lw=3.0, zorder=2)
+        for n in shared:
+            ax.add_patch(Circle(pos[n], 0.24, fc=col, ec="none", alpha=0.45, zorder=3))
+        for lf in (u, v):
+            for x in sorted(anc(lf))[1:]:
+                px = x // 2
+                if not (px in shared and x in shared):
+                    ax.plot([pos[x][0], pos[px][0]], [pos[x][1], pos[px][1]], color=col, lw=1.4, ls="--", zorder=2)
+    for v in range(1, L):
+        ax.add_patch(Circle(pos[v], 0.13, fc="white", ec="k", lw=0.8, zorder=4))
+    for i, l in enumerate(leaves):
+        ax.add_patch(Circle(pos[l], 0.17, fc="0.35", ec="none", zorder=4))
+        ax.text(pos[l][0], pos[l][1] - 0.38, str(i + 1), ha="center", va="top", fontsize=7.5)
+    ax.text(-0.7, 4.3, "leaves 1, 2: share\n3 nodes, $K=3$", color=GRN, fontsize=7.5, va="top")
+    ax.text(4.4, 4.3, "leaves 2, 6: share\nonly the root, $K=1$", color="#9b59b6", fontsize=7.5, va="top")
+    ax.set_title("(a) shared ancestors", loc="left")
+    # (b) kernel matrix
+    ax = axB
+    ax.imshow(K, cmap="Greys", vmin=0, vmax=5.5)
+    for i in range(L):
+        for j in range(L):
+            ax.text(j, i, f"{int(K[i, j])}", ha="center", va="center", fontsize=7.5,
+                    color="white" if K[i, j] >= 4 else "k")
+    ax.set_xticks(range(L)); ax.set_yticks(range(L))
+    ax.set_xticklabels(range(1, L + 1), fontsize=7.5); ax.set_yticklabels(range(1, L + 1), fontsize=7.5)
+    ax.tick_params(length=0)
+    ax.set_title(r"(b) kernel $K(i,j)$", loc="left")
+    # (c) SVM node weights
+    ax = axC
+    draw_tree(ax)
+    for v in range(1, L):
+        wv = wnode[v]
+        ax.add_patch(Circle(pos[v], 0.13, fc="white", ec="k", lw=0.8, zorder=4))
+        ax.text(pos[v][0] + 0.2, pos[v][1] + 0.12, f"{wv:+.2f}" if abs(wv) > 5e-3 else "0", fontsize=7, zorder=6,
+                bbox=dict(fc="white", ec="none", pad=0.05, alpha=0.9))
+    for i, l in enumerate(leaves):
+        c = PLUS if y[i] > 0 else MINUS
+        ax.add_patch(Circle(pos[l], 0.17, fc=c, ec="none", zorder=4))
+        if a[i] >= C - 1e-6:
+            ax.add_patch(Circle(pos[l], 0.3, fc="none", ec="k", lw=0.9, zorder=5))
+        elif a[i] > 1e-6:
+            ax.add_patch(Circle(pos[l], 0.3, fc="none", ec="k", lw=0.9, ls="--", zorder=5))
+        ax.text(pos[l][0], pos[l][1] - 0.4, f"{wnode[l]:+.2f}", ha="center", va="top", fontsize=6.5)
+    ax.set_title(r"(c) SVM: weights on the nodes", loc="left")
+    fig.savefig(path + ".pdf", bbox_inches="tight")
+    fig.savefig(path + ".png", dpi=200, bbox_inches="tight")
+    plt.close(fig)
+    return {"labels": y.tolist(), "alpha": a.tolist(), "b": b, "scores": f.tolist(),
+            "node_weights": {str(k): v for k, v in wnode.items()},
+            "score_equals_path_sum": bool(np.allclose(f, [sum(wnode[v] for v in anc(l)) + b for l in leaves]))}
+
+
 if __name__ == "__main__":
     enum = enumerate_all()
     closed = closed_forms()
@@ -700,6 +796,7 @@ if __name__ == "__main__":
            "large_limits": large_limits(),
            "switch_svm_pairs": fig_switch_svm(),
            "tree_kernel": tree_kernel_check(),
+           "tree_kernel_svm": fig_tree_kernel(),
            "erlang_model_N20": {str(k): v for k, v in fig_erlang_model().items()}}
     json.dump(res, open("results_switching.json", "w"), indent=2)
     print(json.dumps({k: res[k] for k in ("match", "zeros_n24", "identities", "erlang",

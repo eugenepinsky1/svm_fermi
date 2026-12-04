@@ -389,6 +389,166 @@ def saddle(N, rho):
     return ((N + rho + 1) - np.sqrt((N + rho + 1) ** 2 - 4 * rho * N)) / (2 * rho)
 
 
+def ensemble_check(cases=((20, 26.0), (100, 120.0), (100, 100.0), (20, 14.0))):
+    """Equivalence of ensembles for the Erlang system (Section 9.5).
+
+    With fugacity s from the saddle-point equation, the grand-canonical
+    average of the carried load is rho*s, so blocking ~ 1 - s.  Compare with
+    the exact Erlang B, and report the standard deviation of the random size
+    xi, Var = s/(1-s)^2 + rho*s, relative to N.  Also checks numerically that
+    E_s[rho dlnZ(xi)/drho] = rho*s by summing the series directly.
+    """
+    out = {}
+    for N, rho in cases:
+        s = saddle(N, rho)
+        # direct series: sum_n rho*Z(n-1)/Z(n) * Z(n) s^n / G(s) = rho*s
+        Z, acc, tot, zprev = 0.0, 0.0, 0.0, 0.0
+        term = 1.0
+        for n in range(0, 4000):
+            if n > 0:
+                term *= rho / n
+            zprev, Z = Z, Z + term
+            w = Z * s ** n
+            tot += w
+            acc += (rho * zprev / Z) * w
+        out[f"N={N},rho={rho:g}"] = {
+            "s": float(s), "blocking_estimate_1_minus_s": float(1 - s),
+            "blocking_exact": float(erlang_B(N, rho)),
+            "carried_series": acc / tot, "rho_s": float(rho * s),
+            "sd_xi_over_N": float(np.sqrt(s / (1 - s) ** 2 + rho * s) / N)}
+    return out
+
+
+def _svm_ensembles(C=1.0, n_mu=120, n_N=141):
+    """C-SVM (grand canonical, fixed mu) and nu-SVM (canonical, fixed N = sum alpha)
+    on the data of Example 2, linear kernel, T = 0 (Section 7.3)."""
+    from scipy.optimize import minimize
+    from schematics import example_data
+    X, y, names = example_data(True)
+    n = len(y)
+    Q = (y[:, None] * y[None, :]) * (X @ X.T)
+
+    def solve(N=None, mu=0.0):
+        cons = [{"type": "eq", "fun": lambda a: a @ y, "jac": lambda a: y}]
+        if N is not None:
+            cons.append({"type": "eq", "fun": lambda a: a.sum() - N, "jac": lambda a: np.ones(n)})
+        f = lambda a: 0.5 * a @ Q @ a - mu * a.sum()
+        g = lambda a: Q @ a - mu
+        best = None
+        for seed in range(4):
+            a0 = np.random.default_rng(seed).uniform(0, C, n)
+            r = minimize(f, a0, jac=g, bounds=[(0, C)] * n, constraints=cons, method="SLSQP",
+                         options={"ftol": 1e-14, "maxiter": 3000})
+            if best is None or r.fun < best.fun:
+                best = r
+        return best.x, best.fun
+
+    Ns = np.linspace(0, n * C, n_N)
+    F = np.array([solve(N=N)[1] for N in Ns])
+    mus = np.linspace(0.02, 12.0, n_mu)
+    Nmu = np.array([solve(mu=m)[0].sum() for m in mus])
+    # the zero-energy cluster: D is the midpoint of B and F
+    iB, iF, iD = names.index("B"), names.index("F"), names.index("D")
+    a = np.zeros(n); a[[iB, iF, iD]] = [0.5, 0.5, 1.0]
+    w_cluster = (a * y) @ X
+    return dict(X=X, y=y, names=names, Ns=Ns, F=F, mus=mus, Nmu=Nmu, idx=(iB, iD, iF),
+                w_cluster=w_cluster, n=n, C=C, N_at_mu1=float(solve(mu=1.0)[0].sum()))
+
+
+def fig_erlang_ensembles(path="../figures/fig_erlang_ensembles", N=20, loads=(14.0, 26.0)):
+    """Equivalence of ensembles: Erlang system (a, b) and SVM (c, d)."""
+    from math import lgamma, log
+    GRN = "#00b894"
+    cols = {loads[0]: NODE, loads[1]: GRN}
+    fig, axs = plt.subplots(2, 2, figsize=(7.2, 6.0))
+    out = {}
+    # (a) distribution of the random size xi at fugacity s, rescaled by N
+    ax = axs[0, 0]
+    for Nn, ls in ((20, "-"), (200, "--")):
+        for x, c, ph in ((0.7, NODE, "underload"), (1.3, GRN, "overload")):
+            rho = x * Nn
+            s = saddle(Nn, rho)
+            nn = np.arange(0, 5 * Nn + 1)
+            lt = nn * log(rho) - np.array([lgamma(k + 1) for k in nn])
+            logZ = np.logaddexp.accumulate(lt)
+            logG = rho * s - np.log(1 - s)
+            p = np.exp(logZ + nn * np.log(s) - logG)
+            sd = sqrt(s / (1 - s) ** 2 + rho * s)
+            ax.plot(nn / Nn, Nn * p, ls, lw=1.3, color=c,
+                    label=fr"$\rho/N={x}$, $N={Nn}$: sd$/N={sd / Nn:.2f}$")
+            out[f"xi_N{Nn}_x{x}"] = {"s": float(s), "mean": float((nn * p).sum()), "sd_over_N": float(sd / Nn),
+                                     "mass_shown": float(p.sum())}
+    ax.axvline(1, color=INK2, ls=":", lw=1)
+    ax.set_xlabel(r"size relative to the exchange, $n/N$")
+    ax.set_ylabel(r"$N\,P_s(\xi=n)$")
+    ax.set_title(r"(a) the random size $\xi$ (mean $N$)", loc="left")
+    ax.set_xlim(0, 3)
+    ax.set_ylim(0, None)
+    ax.legend(frameon=False, fontsize=6.8, loc="upper right", title="underload (blue), overload (green)", title_fontsize=6.8)
+    # (b) blocking: exact Erlang B against the grand-canonical estimate 1 - s
+    ax = axs[0, 1]
+    for Nn, ls in ((20, "-"), (100, "--")):
+        r = np.linspace(0.5, 1.5, 81)
+        Bex = np.array([erlang_B(Nn, x * Nn) for x in r])
+        Best = np.array([1 - saddle(Nn, x * Nn) for x in r])
+        ax.semilogy(r, Bex, ls, color="k", lw=1.3, label=f"exact $B$, $N={Nn}$")
+        ax.semilogy(r, Best, ls, color=ACT, lw=1.3, label=f"$1-s$, $N={Nn}$")
+    ax.axvline(1, color=INK2, ls=":", lw=1)
+    ax.text(0.725, 2e-4, "underload:\ncondensate,\nensembles differ", fontsize=7.2, color=INK2, va="top")
+    ax.text(1.04, 3e-3, "overload:\nensembles agree", fontsize=7.2, color=INK2)
+    ax.set_xlabel(r"offered load per circuit $\rho/N$")
+    ax.set_ylabel("blocking probability")
+    ax.set_ylim(1e-6, 1)
+    ax.set_title("(b) canonical vs grand canonical", loc="left")
+    ax.legend(frameon=False, fontsize=6.8, loc="lower right", ncol=1)
+    # (c) the zero-energy cluster of Example 2
+    d = _svm_ensembles()
+    ax = axs[1, 0]
+    X, y = d["X"], d["y"]
+    PLUS, MINUS = "#257de0", "#f47230"
+    ax.scatter(X[y > 0, 0], X[y > 0, 1], s=22, c=PLUS, alpha=0.35, edgecolors="none")
+    ax.scatter(X[y < 0, 0], X[y < 0, 1], s=22, c=MINUS, alpha=0.35, edgecolors="none")
+    iB, iD, iF = d["idx"]
+    for i, q, lab in ((iB, "+1/2", "B"), (iD, "-1", "D"), (iF, "+1/2", "F")):
+        c = PLUS if y[i] > 0 else MINUS
+        size = 70 if lab != "D" else 140
+        ax.scatter(*X[i], s=size, c=c, edgecolors="k", lw=0.8, zorder=3)
+        ax.text(X[i, 0] - 0.25, X[i, 1] - 0.08, f"{lab}: $q={q}$", fontsize=8, ha="right")
+    ax.set_xlim(-1.0, 3.6); ax.set_ylim(-0.6, 4.6); ax.set_aspect("equal")
+    ax.set_xticks([]); ax.set_yticks([])
+    for sp in ax.spines.values():
+        sp.set_color("#dddddd")
+    ax.set_xlabel(r"$\sum q_i=0$ and $\sum q_i\mathbf{x}_i=0$: weight $2$ at zero energy", fontsize=8.5)
+    ax.set_title("(c) a zero-energy cluster (Example 2)", loc="left")
+    # (d) mu against N: canonical (nu-SVM) and grand canonical (C-SVM)
+    ax = axs[1, 1]
+    Ns, F = d["Ns"], d["F"]
+    muN = np.gradient(F, Ns)
+    ax.plot(Ns, muN, color="k", lw=1.0, zorder=3, label=r"$\nu$-SVM: $\mu=F'(N)$")
+    ax.plot(d["Nmu"], d["mus"], "o", ms=4.0, color=ACT, alpha=0.45, mec="none", zorder=2, label=r"$C$-SVM: $N(\mu)$")
+    ax.axvspan(0, 2, color="#eeeeee", lw=0)
+    ax.text(0.15, 9.0, "reached\nonly at\n$\\mu=0$\n($\\mathbf{w}=0$)", fontsize=7.5, color=INK2)
+    ax.plot([d["N_at_mu1"]], [1.0], "s", ms=5, mfc="none", mec="k")
+    ax.annotate("Example 2\n($C=1$, $\\mu=1$)", (d["N_at_mu1"], 1.0), xytext=(5.6, 0.6), fontsize=7.5,
+                arrowprops=dict(arrowstyle="-", color=INK2, lw=0.8))
+    ax.set_xlim(0, 12); ax.set_ylim(0, 12)
+    ax.set_xlabel(r"particle number $N=\sum_i\alpha_i$")
+    ax.set_ylabel(r"chemical potential $\mu$")
+    ax.set_title("(d) canonical vs grand canonical", loc="left")
+    ax.legend(frameon=False, fontsize=7.2, loc="upper left", bbox_to_anchor=(0.18, 1.0))
+    for a_ in axs.ravel()[[0, 1, 3]]:
+        a_.grid(alpha=0.3)
+    fig.tight_layout()
+    fig.savefig(path + ".pdf", bbox_inches="tight")
+    fig.savefig(path + ".png", dpi=200, bbox_inches="tight")
+    plt.close(fig)
+    flat = d["Ns"] <= 2.0 + 1e-9
+    out["svm"] = {"w_of_cluster": d["w_cluster"].tolist(), "F_max_on_N_le_2": float(np.abs(d["F"][flat]).max()),
+                  "nu_min": 2.0 / (d["n"] * d["C"]), "N_at_mu1": d["N_at_mu1"],
+                  "N_at_smallest_mu": float(d["Nmu"][0]), "mu_smallest": float(d["mus"][0])}
+    return out
+
+
 def large_limits(sizes=(50, 500, 5000), rho=0.5, c=1.0):
     """Throughput per node of large networks: exact sums vs closed-form limits."""
     from scipy.special import gammaln
@@ -794,11 +954,14 @@ if __name__ == "__main__":
            "zeros_n24": zr, "identities": ident, "erlang": er,
            "halfin_whitt_limit_at_beta0": float(norm.pdf(0) / norm.cdf(0)),
            "large_limits": large_limits(),
+           "ensemble_equivalence": ensemble_check(),
+           "ensemble_figure": fig_erlang_ensembles(),
            "switch_svm_pairs": fig_switch_svm(),
            "tree_kernel": tree_kernel_check(),
            "tree_kernel_svm": fig_tree_kernel(),
            "erlang_model_N20": {str(k): v for k, v in fig_erlang_model().items()}}
     json.dump(res, open("results_switching.json", "w"), indent=2)
     print(json.dumps({k: res[k] for k in ("match", "zeros_n24", "identities", "erlang",
-                                          "halfin_whitt_limit_at_beta0", "large_limits")}, indent=1))
+                                          "halfin_whitt_limit_at_beta0", "large_limits",
+                                          "ensemble_equivalence")}, indent=1))
 
